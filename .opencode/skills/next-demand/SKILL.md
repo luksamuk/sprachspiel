@@ -56,6 +56,8 @@ mcp__linear__list_issues              → keep: project == "Sprachspiel",
 mcp__linear__get_issue LUC-N          → full description per candidate
 ```
 
+**Do not pass `includeMilestones` (or other expansion flags) to `list_projects`** — the request exceeds Linear's query-complexity limit and fails wholesale; the project name is all the lookup needs, because `list_issues` already returns `projectMilestone` per issue.
+
 **HTTP fallback (GraphQL):**
 ```graphql
 query { issues(
@@ -78,6 +80,7 @@ Create a priority table with these columns:
 | # | Title | Issue | Priority | Effort | Blockers | Status |
 
 Priority ordering rules:
+0. **Work in flight outranks fresh candidates** — cross-reference the open PR list (Step 1) against issues `In Progress`: a draft PR from a previous session usually carries an approved requirements checkpoint (Phase 2.6) plus analysis already paid for, so resuming it costs far less than starting new work. Present it as the lead candidate, not as just another row.
 1. **Bug fixes** with priority 1 (Urgent) or 2 (High) come first — MCP returns `priority {value, name}`; use `value`. (Old GitHub equivalences: `priority:critical`→1, `priority:high`→2)
 2. **M1 Wave items** — follow W1→W2→W3→W4→W5 order (see IMPLEMENTATION.md "M1 Implementation Waves"); milestone is the issue's `projectMilestone`
 3. Items with **no blockers** and **lower effort** are preferred for quick wins
@@ -155,6 +158,15 @@ When the user selects a draft to promote:
 
 **Important:** Do NOT promote drafts without explicit user authorization. Present the options and WAIT.
 
+### Step 3.6: No-Milestone Active Issues (housekeeping surface)
+
+Alongside the draft check, scan the same `list_issues` pull for active issues with **no `projectMilestone`** — sessions create these faster than triage assigns milestones, and they can include real bugs. The milestone-grouped candidate presentation never surfaces them, so without this scan untriaged work stays invisible between sessions.
+
+- **Filter:** client-side on the pull already made — `projectMilestone == null` and `statusType` not in {completed, canceled, duplicate}.
+- **A class the project pull cannot see at all: issues with no project.** `issueCreate` with `teamId` but no `projectId` succeeds yet stays invisible to every project-scoped query — these dangle in the team view as apparent orphans (the user reads them as lost or unclosed work). The milestone-less filter above never fires for them because they are not in the pull. Scan separately: list the TEAM's issues (drop the project filter) and keep `project == null` with active status, client-side. Report them as a bookkeeping fix — attach to the project with the issue's natural milestone (creation should always have passed `projectId`; see the `linear` skill), with milestone assignment still the user's call.
+- **Present:** count + one-liner for any bug-looking items, as a triage observation — NOT as implementation candidates (triage doctrine requires a milestone before work starts).
+- **Offer:** a triage pass via the `triage` skill; do not assign milestones unilaterally.
+
 ### Step 4: Initiate PR Process (AFTER user selection)
 
 Once the user picks a demand, determine the card's status:
@@ -182,6 +194,7 @@ The card's open questions are already answered; proceed directly to branch creat
 9. **NEVER merge without approval** — PRs must be reviewed
 10. **ALWAYS flag research cards** — mark `🟡 RESEARCH NEEDED` candidates explicitly with open questions
 11. **ALWAYS check board drafts** — after presenting issue candidates, present quick-win drafts that could be promoted to issues (Step 3.5). Drafts must not become an idea cemetery.
+12. **ALWAYS surface no-milestone active issues** — the milestone-grouped candidate table hides them (Step 3.6); offer a triage pass instead of picking them up directly.
 
 ## Priority Reference
 
